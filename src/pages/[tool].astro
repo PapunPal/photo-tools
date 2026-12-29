@@ -1,0 +1,52 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import ToolUploader from "../components/ToolUploader.astro";
+import ToolCards from "../components/ToolCards.astro";
+import { tools, brand } from "../data/tools";
+export function getStaticPaths() {
+    return tools.map((tool) => ({
+        params: { tool: tool.slug },
+        props: { tool },
+    }));
+}
+const { tool } = Astro.props;
+---
+
+<BaseLayout
+    title={tool.title + " Online – Free Browser Tool | " + brand}
+    description={
+        tool.description +
+        " Process files privately in your browser with no account or uploads."
+    }
+    path={"/" + tool.slug + "/"}
+>
+    <div class="shell page">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="/">Home</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">{tool.title}</span>
+        </nav>
+        <h1>{tool.title}</h1>
+        <p class="lead">{tool.description}</p>
+        <ToolUploader tool={tool} />
+        <section class="prose narrow">
+            <h2>How to use {tool.title}</h2>
+            <ol>
+                {tool.steps.map((step) => (
+                    <li>{step}</li>
+                ))}
+            </ol>
+            <h2>Format notes</h2>
+            <p>{tool.detail}</p>
+            <p>
+                Processing happens on your device. Re-encoding may remove camera
+                metadata and color profiles. Animated images and HEIC are
+                outside the supported formats.
+            </p>
+        </section>
+        <section class="related">
+            <h2>Related tools</h2>
+            <ToolCards exclude={tool.slug} />
+        </section>
+    </div>
+</BaseLayout>

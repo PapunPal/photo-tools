@@ -1,0 +1,27 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { brand } from "../data/tools";
+---
+
+<BaseLayout
+    title={"About | " + brand}
+    description="Learn how Photo Tools helps you prepare images privately with free browser-based utilities."
+    path="/about/"
+>
+    <article class="shell page narrow prose">
+        <h1>About {brand}</h1>
+        <p class="lead">A simple workspace for everyday image tasks.</p>
+        <p>
+            These free tools help you convert photos, reduce file sizes, resize
+            images and assemble PDFs for forms, websites and sharing.
+        </p>
+        <h2>How it works</h2>
+        <p>
+            Your browser decodes and re-encodes images on your device. There is
+            no account, upload service or saved file history.
+        </p>
+        <p>
+            <a href="/#tools">Explore all tools</a>
+        </p>
+    </article>
+</BaseLayout>

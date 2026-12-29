@@ -1,0 +1,465 @@
+---
+import type { Tool } from "../data/tools";
+import Icon from "./Icon.astro";
+interface Props {
+  tool: Tool;
+}
+const { tool } = Astro.props;
+const compress = tool.slug === "compress-image";
+const resize = tool.slug === "resize-image";
+const background = ["png-to-jpg", "webp-to-jpg"].includes(tool.slug);
+const accept =
+  tool.input === "JPEG"
+    ? "image/jpeg"
+    : tool.input === "PNG"
+      ? "image/png"
+      : tool.input === "WebP"
+        ? "image/webp"
+        : "image/jpeg,image/png,image/webp";
+---
+
+<section
+  class="panel"
+  id="workspace"
+  data-tool={tool.slug}
+  data-accept={accept}
+  aria-label="Image workspace"
+>
+  <div class="drop" id="drop-zone">
+    <span class="drop-icon">
+      <Icon name="upload" size={24} />
+    </span>
+    <strong>Drop images here</strong>
+    <button class="primary" type="button" id="choose">
+      Choose Images
+    </button>
+    <input id="files" type="file" accept={accept} multiple hidden />
+    <p>{tool.input} · Up to 30 MB per image · 20 images per batch</p>
+  </div>
+  <ul id="selected" class="file-list" aria-label="Selected images"></ul>
+  <div class="options" id="options">
+    {background && (
+      <label class="field">
+        Background color <input type="color" id="background" value="#ffffff" />
+      </label>
+    )}
+    {compress && (
+      <>
+        <label class="field">
+          Quality <span id="quality-label">80%</span>
+          <input id="quality" type="range" min="5" max="100" value="80" />
+        </label>
+        <label class="field">
+          Target size (KB, optional)
+          <input
+            id="target"
+            type="number"
+            min="1"
+            step="1"
+            placeholder="e.g. 100"
+          />
+        </label>
+        <p class="status">
+          Quality and target size apply to JPEG and WebP. PNG remains lossless.
+        </p>
+      </>
+    )}
+    {resize && (
+      <>
+        <label class="field">
+          Width (px)
+          <input id="width" type="number" min="1" max="8192" step="1" />
+        </label>
+        <label class="field">
+          Height (px)
+          <input id="height" type="number" min="1" max="8192" step="1" />
+        </label>
+        <label class="field">
+          <span>Proportions</span>
+          <span>
+            <input type="checkbox" id="lock" checked /> Lock aspect ratio
+          </span>
+        </label>
+        <p class="status">
+          When locked, other images scale proportionally to the first image’s
+          width.
+        </p>
+      </>
+    )}
+  </div>
+  <div class="row-actions">
+    <button id="run" class="primary" type="button" disabled>
+      {tool.action}
+    </button>
+    <button id="clear" class="secondary" type="button" disabled>
+      Clear all
+    </button>
+  </div>
+  <p id="status" class="status" role="status" aria-live="polite">
+    Choose images to get started.
+  </p>
+  <section id="results" hidden>
+    <h2>Results</h2>
+    <ul id="result-list" class="result-list"></ul>
+    <button type="button" id="zip" class="secondary" hidden>
+      Download ZIP
+    </button>
+  </section>
+  <noscript>
+    <p>Enable JavaScript to process images locally in your browser.</p>
+  </noscript>
+</section>
+<script>
+  import {
+    validateFile,
+    validateStillImage,
+    decode,
+    processImage,
+    validateDimensions,
+    outputName,
+    formatBytes,
+    type ImageType,
+  } from "../lib/image-processing";
+  import { makeZip, saveBlob, type Download } from "../lib/downloads";
+  import { createPdf } from "../lib/pdf";
+  const root = document.querySelector<HTMLElement>("#workspace")!;
+  const get = <T extends HTMLElement>(id: string) =>
+    document.getElementById(id) as T;
+  const input = get<HTMLInputElement>("files"),
+    choose = get<HTMLButtonElement>("choose");
+  const run = get<HTMLButtonElement>("run"),
+    clear = get<HTMLButtonElement>("clear");
+  const selected = get<HTMLUListElement>("selected"),
+    status = get<HTMLParagraphElement>("status");
+  const results = get<HTMLElement>("results"),
+    resultList = get<HTMLUListElement>("result-list");
+  const zip = get<HTMLButtonElement>("zip"),
+    drop = get<HTMLElement>("drop-zone");
+  const tool = root.dataset.tool!,
+    allowed = root.dataset.accept!.split(",");
+  type Item = { file: File; url: string; width: number; height: number };
+  let items: Item[] = [],
+    outputs: Download[] = [],
+    busy = false;
+  const action = run.textContent || "Convert";
+  function message(text: string, error = false) {
+    status.textContent = text;
+    status.classList.toggle("error", error);
+  }
+  function resetResults() {
+    outputs = [];
+    resultList.replaceChildren();
+    results.hidden = true;
+    zip.hidden = true;
+  }
+  function setBusy(value: boolean) {
+    root
+      .querySelectorAll<HTMLInputElement>("#options input")
+      .forEach((input) => (input.disabled = value));
+    busy = value;
+    choose.disabled = value;
+    input.disabled = value;
+    run.disabled = value || !items.length;
+    clear.disabled = value || !items.length;
+    if (value)
+      root
+        .querySelectorAll<HTMLButtonElement>(".file-row button")
+        .forEach((b) => (b.disabled = true));
+    else render();
+  }
+  function setDimensions() {
+    if (tool !== "resize-image") return;
+    get<HTMLInputElement>("width").value = items[0]
+      ? String(items[0].width)
+      : "";
+    get<HTMLInputElement>("height").value = items[0]
+      ? String(items[0].height)
+      : "";
+  }
+  function button(label: string, fn: () => void): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "secondary mini";
+    b.textContent = label;
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function render() {
+    selected.replaceChildren();
+    items.forEach((item, index) => {
+      const row = document.createElement("li");
+      row.className = "file-row";
+      const img = document.createElement("img");
+      img.src = item.url;
+      img.alt = "";
+      img.className = "thumb";
+      const info = document.createElement("div");
+      info.className = "file-info";
+      const title = document.createElement("strong");
+      title.textContent = item.file.name;
+      const meta = document.createElement("small");
+      meta.textContent =
+        item.width + " × " + item.height + " · " + formatBytes(item.file.size);
+      info.append(title, meta);
+      const actions = document.createElement("div");
+      actions.className = "row-actions";
+      if (tool === "image-to-pdf") {
+        const move = (to: number) => {
+          if (to < 0 || to >= items.length) return;
+          [items[index], items[to]] = [items[to], items[index]];
+          resetResults();
+          render();
+        };
+        const up = button("Up", () => move(index - 1));
+        up.disabled = index === 0;
+        const down = button("Down", () => move(index + 1));
+        down.disabled = index === items.length - 1;
+        up.setAttribute("aria-label", "Move page " + (index + 1) + " up");
+        down.setAttribute("aria-label", "Move page " + (index + 1) + " down");
+        actions.append(up, down);
+      }
+      const remove = button("Remove", () => {
+        URL.revokeObjectURL(item.url);
+        items.splice(index, 1);
+        resetResults();
+        if (index === 0) setDimensions();
+        render();
+        message(
+          items.length
+            ? items.length + " image(s) selected."
+            : "Choose images to get started.",
+        );
+      });
+      remove.setAttribute("aria-label", "Remove " + item.file.name);
+      actions.append(remove);
+      row.append(img, info, actions);
+      selected.append(row);
+    });
+    run.disabled = busy || !items.length;
+    clear.disabled = busy || !items.length;
+  }
+  async function add(files: FileList | File[]) {
+    if (busy) return;
+    setBusy(true);
+    resetResults();
+    const errors: string[] = [];
+    let added = 0;
+    for (const file of Array.from(files)) {
+      if (items.length >= 20) {
+        errors.push("Batch limit is 20 images.");
+        break;
+      }
+      try {
+        validateFile(file, allowed);
+        await validateStillImage(file);
+        const bitmap = await decode(file);
+        const width = bitmap.width,
+          height = bitmap.height;
+        bitmap.close();
+        items.push({ file, width, height, url: URL.createObjectURL(file) });
+        added++;
+      } catch (e) {
+        errors.push(
+          file.name +
+            ": " +
+            (e instanceof Error ? e.message : "Unable to read image."),
+        );
+      }
+    }
+    if (added && items.length === added) setDimensions();
+    setBusy(false);
+    render();
+    input.value = "";
+    message(
+      (added ? added + " image(s) added. " : "") + errors.join(" ") ||
+        "No images added.",
+      !!errors.length,
+    );
+  }
+  choose.addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    if (input.files) void add(input.files);
+  });
+  for (const event of ["dragenter", "dragover"])
+    drop.addEventListener(event, (e) => {
+      e.preventDefault();
+      if (!busy) drop.classList.add("drag");
+    });
+  for (const event of ["dragleave", "drop"])
+    drop.addEventListener(event, (e) => {
+      e.preventDefault();
+      drop.classList.remove("drag");
+    });
+  drop.addEventListener("drop", (e) => {
+    if (e.dataTransfer) void add(e.dataTransfer.files);
+  });
+  clear.addEventListener("click", () => {
+    items.forEach((item) => URL.revokeObjectURL(item.url));
+    items = [];
+    resetResults();
+    setDimensions();
+    render();
+    message("Session cleared.");
+  });
+  get("options").addEventListener("input", () => {
+    resetResults();
+  });
+  const quality = document.getElementById("quality") as HTMLInputElement | null;
+  quality?.addEventListener("input", () => {
+    get("quality-label").textContent = quality.value + "%";
+  });
+  if (tool === "resize-image") {
+    const w = get<HTMLInputElement>("width"),
+      h = get<HTMLInputElement>("height"),
+      lock = get<HTMLInputElement>("lock");
+    w.addEventListener("input", () => {
+      if (lock.checked && items[0])
+        h.value = String(
+          Math.max(
+            1,
+            Math.round((Number(w.value) * items[0].height) / items[0].width),
+          ),
+        );
+    });
+    h.addEventListener("input", () => {
+      if (lock.checked && items[0])
+        w.value = String(
+          Math.max(
+            1,
+            Math.round((Number(h.value) * items[0].width) / items[0].height),
+          ),
+        );
+    });
+    lock.addEventListener("change", () => {
+      if (lock.checked) w.dispatchEvent(new Event("input"));
+    });
+  }
+  function showResult(item: Download, detail: string) {
+    outputs.push(item);
+    const row = document.createElement("li");
+    row.className = "result-row";
+    const info = document.createElement("div");
+    info.className = "file-info";
+    const name = document.createElement("strong");
+    name.textContent = item.name;
+    const meta = document.createElement("small");
+    meta.textContent = detail;
+    info.append(name, meta);
+    row.append(
+      info,
+      button("Download", () => saveBlob(item.blob, item.name)),
+    );
+    resultList.append(row);
+    results.hidden = false;
+  }
+  run.addEventListener("click", async () => {
+    if (busy || !items.length) return;
+    resetResults();
+    let width = 0,
+      height = 0,
+      targetKB: number | undefined;
+    const lock = (document.getElementById("lock") as HTMLInputElement | null)
+      ?.checked;
+    try {
+      if (tool === "resize-image") {
+        width = Number(get<HTMLInputElement>("width").value);
+        height = Number(get<HTMLInputElement>("height").value);
+        validateDimensions(width, height);
+      }
+      const target = document.getElementById(
+        "target",
+      ) as HTMLInputElement | null;
+      if (target?.value) {
+        targetKB = Number(target.value);
+        if (!Number.isInteger(targetKB) || targetKB < 1)
+          throw new Error("Enter a positive whole target size in KB.");
+      }
+    } catch (e) {
+      message((e as Error).message, true);
+      return;
+    }
+    setBusy(true);
+    run.textContent = "Processing…";
+    const errors: string[] = [],
+      warnings: string[] = [];
+    try {
+      if (tool === "image-to-pdf") {
+        const blob = await createPdf(
+          items.map((i) => i.file),
+          (text) => message(text),
+        );
+        showResult(
+          { name: "images.pdf", blob },
+          items.length + " pages · " + formatBytes(blob.size),
+        );
+      } else {
+        for (const [index, item] of items.entries()) {
+          message("Processing " + (index + 1) + " of " + items.length + "…");
+          try {
+            const type: ImageType =
+              tool === "jpg-to-png"
+                ? "image/png"
+                : ["png-to-jpg", "webp-to-jpg"].includes(tool)
+                  ? "image/jpeg"
+                  : (item.file.type as ImageType);
+            const dimensions =
+              tool === "resize-image"
+                ? lock
+                  ? {
+                      width: Math.max(
+                        1,
+                        Math.round((item.width * width) / items[0].width),
+                      ),
+                      height: Math.max(
+                        1,
+                        Math.round((item.height * width) / items[0].width),
+                      ),
+                    }
+                  : { width, height }
+                : {};
+            const { blob, warning } = await processImage(item.file, {
+              type,
+              ...dimensions,
+              quality: quality ? Number(quality.value) / 100 : 0.92,
+              targetKB,
+              background: (
+                document.getElementById("background") as HTMLInputElement | null
+              )?.value,
+            });
+            if (warning) warnings.push(item.file.name + ": " + warning);
+            showResult(
+              { name: outputName(item.file.name, type), blob },
+              formatBytes(item.file.size) + " → " + formatBytes(blob.size),
+            );
+          } catch (e) {
+            errors.push(item.file.name + ": " + (e as Error).message);
+          }
+        }
+      }
+    } catch (e) {
+      errors.push((e as Error).message);
+    } finally {
+      setBusy(false);
+      run.textContent = action;
+      zip.hidden = outputs.length < 2;
+      message(
+        outputs.length +
+          " output(s) ready. " +
+          [...errors, ...warnings].join(" "),
+        !!(errors.length || warnings.length),
+      );
+    }
+  });
+  zip.addEventListener("click", async () => {
+    zip.disabled = true;
+    try {
+      message("Preparing ZIP…");
+      saveBlob(await makeZip(outputs), "photo-tools.zip");
+      message("ZIP is ready.");
+    } catch {
+      message("Could not create ZIP. Download files individually.", true);
+    } finally {
+      zip.disabled = false;
+    }
+  });
+</script>

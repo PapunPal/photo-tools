@@ -1,0 +1,74 @@
+---
+import { brand } from "../data/tools";
+import Icon from "../components/Icon.astro";
+import "../styles/global.css";
+interface Props {
+    title: string;
+    description: string;
+    path: string;
+    noindex?: boolean;
+}
+const { title, description, path, noindex = false } = Astro.props;
+const canonical =
+    Astro.site && !noindex ? new URL(path, Astro.site).href : undefined;
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        {(!Astro.site || noindex) && (
+            <meta name="robots" content="noindex, follow" />
+        )}
+        {canonical && <link rel="canonical" href={canonical} />}
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:type" content="website" />
+        {canonical && <meta property="og:url" content={canonical} />}
+        <meta name="theme-color" content="#ffffff" />
+        <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    </head>
+    <body>
+        <a class="skip" href="#main">
+            Skip to content
+        </a>
+        <header class="site-header">
+            <div class="shell header-inner">
+                <a class="brand" href="/">
+                    <span class="brand-mark">
+                        <Icon name="image" size={23} />
+                    </span>
+                    {brand}
+                </a>
+                <nav aria-label="Main navigation">
+                    <a href="/#tools">All tools</a>
+                    <a href="/about/">About</a>
+                </nav>
+            </div>
+        </header>
+        <main id="main">
+            <slot />
+        </main>
+        <footer class="footer">
+            <div class="shell footer-inner">
+                <div>
+                    <a class="brand" href="/">
+                        <span class="brand-mark small">
+                            <Icon name="image" size={17} />
+                        </span>
+                        {brand}
+                    </a>
+                    <p>Simple tools for everyday images.</p>
+                </div>
+                <nav aria-label="Footer navigation">
+                    <a href="/about/">About</a>
+                    <a href="/privacy/">Privacy</a>
+                    <a href="/contact/">Contact</a>
+                </nav>
+            </div>
+        </footer>
+    </body>
+</html>

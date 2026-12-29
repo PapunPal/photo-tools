@@ -1,0 +1,63 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import ToolCards from "../components/ToolCards.astro";
+import Icon from "../components/Icon.astro";
+import { brand } from "../data/tools";
+---
+
+<BaseLayout
+    title={"Free Photo Tools | " + brand}
+    description="Convert, compress and resize images or combine them into a PDF in your browser. Free, private photo tools with no account required."
+    path="/"
+>
+    <section class="hero">
+        <div class="shell hero-inner">
+            <div class="hero-copy">
+                <div class="eyebrow">
+                    <span class="dot"></span> YOUR BROWSER WORKSPACE
+                </div>
+                <h1>Free Photo Tools</h1>
+                <p>
+                    Convert, resize and prepare your images in seconds. Simple
+                    tools that work right in your browser.
+                </p>
+                <a class="primary" href="#tools">
+                    Explore tools <Icon name="arrow" size={18} />
+                </a>
+            </div>
+            <div class="hero-art" aria-hidden="true">
+                <div class="art-orbit orbit-one"></div>
+                <div class="art-orbit orbit-two"></div>
+                <div class="art-back"></div>
+                <div class="art-picture">
+                    <div class="art-sky">
+                        <span class="sun"></span>
+                        <span class="hill hill-one"></span>
+                        <span class="hill hill-two"></span>
+                    </div>
+                    <div class="art-caption">
+                        <span></span>
+                        <span></span>
+                    </div>
+                </div>
+                <div class="art-badge">
+                    <Icon name="layers" size={24} />
+                </div>
+            </div>
+        </div>
+    </section>
+    <section id="tools" class="shell section">
+        <div class="section-heading">
+            <div>
+                <div class="eyebrow muted">TOOL DIRECTORY</div>
+                <h2>Choose a tool</h2>
+            </div>
+            <span class="count">6 tools</span>
+        </div>
+        <div class="privacy-note">
+            <Icon name="lock" size={19} />
+            <span>Private by design. Your images stay on your device.</span>
+        </div>
+        <ToolCards />
+    </section>
+</BaseLayout>

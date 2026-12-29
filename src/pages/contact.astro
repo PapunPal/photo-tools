@@ -1,0 +1,58 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { brand } from "../data/tools";
+const email = import.meta.env.PUBLIC_CONTACT_EMAIL?.trim();
+---
+
+<BaseLayout
+  title={"Contact | " + brand}
+  description="Find contact options and prepare feedback about the photo tools website."
+  path="/contact/"
+>
+  <article class="shell page narrow prose">
+    <h1>Contact</h1>
+    <p class="lead">Prepare feedback about a tool or report a problem.</p>
+    {email ? (
+      <p>
+        Send an email to <a href={"mailto:" + email}>{email}</a>.
+      </p>
+    ) : (
+      <p>
+        A public contact email has not been configured for this site yet. You
+        can prepare a feedback note below and save it for sharing with the site
+        owner.
+      </p>
+    )}
+    <form id="feedback">
+      <label class="field">
+        Feedback
+        <textarea
+          id="note"
+          required
+          rows="6"
+          placeholder="Describe the tool and what happened. Avoid including personal images."
+        ></textarea>
+      </label>
+      <button class="primary" type="submit">
+        Save feedback note
+      </button>
+      <p id="feedback-status" role="status"></p>
+    </form>
+  </article>
+</BaseLayout>
+<script>
+  import { saveBlob } from "../lib/downloads";
+  document.getElementById("feedback")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const note = (
+      document.getElementById("note") as HTMLTextAreaElement
+    ).value.trim();
+    if (!note) return;
+    saveBlob(
+      new Blob([note], { type: "text/plain" }),
+      "photo-tools-feedback.txt",
+    );
+    document.getElementById("feedback-status")!.textContent =
+      "Feedback note saved locally.";
+  });
+</script>

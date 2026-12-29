@@ -1,0 +1,21 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { brand } from "../data/tools";
+---
+
+<BaseLayout
+    title={"Page not found | " + brand}
+    description="This page could not be found."
+    path="/404/"
+    noindex
+>
+    <div class="shell page narrow">
+        <h1>Page not found</h1>
+        <p class="lead">
+            The address may have changed. Choose a tool from the directory.
+        </p>
+        <a class="primary" href="/#tools">
+            Browse tools
+        </a>
+    </div>
+</BaseLayout>

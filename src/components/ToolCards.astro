@@ -1,0 +1,23 @@
+---
+import { tools } from "../data/tools";
+import Icon from "./Icon.astro";
+const { exclude } = Astro.props;
+const colors = ["indigo", "teal", "violet", "amber", "blue", "rose"];
+---
+
+<div class="tool-grid">
+    {tools
+        .filter((t) => t.slug !== exclude)
+        .map((t) => (
+            <a class="tool-card" href={"/" + t.slug + "/"}>
+                <span class={"tool-icon " + colors[tools.indexOf(t)]}>
+                    <Icon name={t.icon} size={27} />
+                </span>
+                <h3>{t.title}</h3>
+                <p>{t.description}</p>
+                <span class="card-link">
+                    Open tool <Icon name="arrow" size={17} />
+                </span>
+            </a>
+        ))}
+</div>

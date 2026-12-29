@@ -1,0 +1,37 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { brand } from "../data/tools";
+---
+
+<BaseLayout
+    title={"Privacy | " + brand}
+    description="Understand how image processing works locally and what information this photo workspace uses."
+    path="/privacy/"
+>
+    <article class="shell page narrow prose">
+        <h1>Privacy</h1>
+        <p class="lead">Your image files stay in your browser.</p>
+        <h2>Local processing</h2>
+        <p>
+            Images and filenames are used in memory to create previews and
+            downloads. The tools do not upload them or save a history. Clearing
+            the workspace or leaving the page releases its references.
+        </p>
+        <h2>Website requests</h2>
+        <p>
+            Loading the site requires requests for its pages and assets. The
+            hosting provider may receive ordinary connection information such as
+            your IP address. This site does not include analytics, advertising
+            or account services.
+        </p>
+        <h2>Downloads</h2>
+        <p>
+            Downloaded files remain on your device. Re-encoding can remove
+            metadata. Check your browser and device settings for control over
+            saved downloads.
+        </p>
+        <p>
+            <a href="/contact/">Contact information</a>
+        </p>
+    </article>
+</BaseLayout>
